@@ -829,6 +829,12 @@ Window {
         toast.show(fullLocked ? qsTr("已锁定全屏 · Ctrl+L 解锁，Esc 退出全屏") : qsTr("已解锁全屏"), false)
         veyra.logUi("ui-fullscreen", "locked=" + fullLocked + " shortcut=Ctrl+L")
     }
+    // GameSub/radio master switch. The HUD itself is driven by the C++ layered
+    // host; QML only owns the user-visible toggle and its shortcut.
+    function toggleGameSub() {
+        veyra.gameSubEnabled = !veyra.gameSubEnabled
+        toast.show(qsTr("游戏字幕增强") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+    }
     // Subtitles keep clear of the control pill: fullscreen bar 24px margin + pill,
     // windowed cinema pill straddling the picture's bottom edge.
     Binding { target: veyra; property: "subtitleBottomInset"; value: fullBar.shown ? (root.fullscreen ? 84 : 56) : 0 }
@@ -890,6 +896,15 @@ Window {
     Shortcut { sequence: "Shift+X"; onActivated: veyra.nudgeSubtitle(1000) }
     Shortcut { sequence: "T"; onActivated: veyra.cycleSubtitle(false) }
     Shortcut { sequence: "Y"; onActivated: veyra.cycleSubtitle(true) }
+    // GameSub/radio. Falls back to the documented default only when the bridge's
+    // shortcut table has no entry yet; an intentional unbind stays unbound.
+    Shortcut {
+        sequence: veyra.shortcuts.toggleGameSub === undefined ? "Shift+F7" : veyra.shortcuts.toggleGameSub
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: !veyra.moonlightCaptured
+        onActivated: root.toggleGameSub()
+    }
 
     // Toasts: a refused edit, a finished export, a failed open.
     UpdateBanner {

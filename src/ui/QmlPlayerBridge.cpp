@@ -1,6 +1,8 @@
 // QML bridge: Core responsibilities.
 #include "QmlPlayerBridge_p.h"
 #include "LiveTranslation.h"
+#include "GameSubController.h"
+#include "GameSubUpdates.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
@@ -61,7 +63,24 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                                 QObject* parent)
     : QObject(parent), impl_(std::make_unique<Impl>(engine, std::move(dataDirectory))) {
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
+    // GameSub owns one worker for all four channels. The update helper is
+    // exposed to QML but stays inert until a GameSub runtime is installed.
+    auto* gameSubUpdates = new GameSubUpdates(this);
+    gameSubUpdates_ = gameSubUpdates;
+    connect(gameSubUpdates, &GameSubUpdates::notice, this, &QmlPlayerBridge::notice);
+    // 2.2.5 triggered this from Main.qml; the 2.2.0 bridge owns the schedule so
+    // the check still runs when the interface does not wire gameSubUpdates.
+    QTimer::singleShot(2500, gameSubUpdates, [gameSubUpdates] { gameSubUpdates->automaticCheck(); });
+    connect(gameSubUpdates, &GameSubUpdates::changed, this, [this, gameSubUpdates] {
+        if (!gameSubUpdates->busy()) {
+            impl_->gameSubHudSourceChecked = false;
+            emit gameSubChanged();
+        }
+    });
+    gameSub_ = new GameSubController(this);
+    connect(gameSub_, &GameSubController::changed, this, &QmlPlayerBridge::gameSubChanged);
     connect(this,&QmlPlayerBridge::mediaOpenRequested,this,[this]{
+        suspendGameSub();
         liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
         endExclusionMove(false);impl_->exclusionSelected=-1;beginProtectionDraw(QString{});
         emit protectionChanged();
@@ -86,6 +105,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // The compute GPU decides which effects exist, so it is settled before
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
+    gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
+    gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
+    gameSub_->setOffsetMs(gameSubOffsetMs());
+    gameSub_->setNpcMode(gameSubNpcMode());
+    gameSub_->setAppearance(impl_->gameSubAppearance());
+    applyPreference(QStringLiteral("gameSubEnabled"));
     impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // Keep main's established key; also read the PR's key for users of its build.
     // Missing/invalid settings stay at unity, never an automatic boost.
@@ -735,6 +760,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    // Stop the recognition worker and detach its audio tap before the engine goes away.
+    if (gameSub_) {
+        gameSub_->disconnect(this);
+        gameSub_->setEnabled(false);
+    }
     // Before anything is torn down: this reads the playback position.
     // The overlay is a child window: it has to go before the video window does.
     flushHdrMemory();

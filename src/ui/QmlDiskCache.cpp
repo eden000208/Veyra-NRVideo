@@ -9,7 +9,8 @@
 namespace veyra::ui {
 
 QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& cacheRoot,
-                                      const QByteArray& explicitPath, const QByteArray& disableCache) {
+                                      const QByteArray& explicitPath, const QByteArray& disableCache,
+                                      const QStringList& extraDirs) {
     QmlDiskCacheChoice choice;
     if (!explicitPath.isEmpty()) {
         choice.note = QStringLiteral("QML_DISK_CACHE_PATH is set; kept");
@@ -49,6 +50,37 @@ QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& c
         }
         ++choice.files;
         choice.bytes += file.size();
+    }
+    // Independently updated QML packages (external GameSub/ui): hash them too,
+    // otherwise Qt's compiled copy in the cache folder stays valid while the
+    // source file was replaced by an update. A missing package is not an error;
+    // it simply does not contribute.
+    for (qsizetype extra = 0; extra < extraDirs.size(); ++extra) {
+        const QString path = extraDirs.at(extra);
+        if (path.isEmpty()) continue;
+        const QDir directory(path);
+        if (!directory.exists()) continue;
+        QStringList extraFiles;
+        QDirIterator extraIt(path, QDir::Files | QDir::Hidden | QDir::System,
+                             QDirIterator::Subdirectories);
+        while (extraIt.hasNext()) extraFiles << directory.relativeFilePath(extraIt.next());
+        extraFiles.sort();
+        for (const QString& name : extraFiles) {
+            QFile file(directory.filePath(name));
+            if (!file.open(QIODevice::ReadOnly)) {
+                choice.note = QStringLiteral("cannot read extra QML ") + name + QStringLiteral("; Qt default kept");
+                return choice;
+            }
+            const QByteArray header = QStringLiteral("extra%1/").arg(extra).toUtf8() + name.toUtf8()
+                + '\0' + QByteArray::number(file.size()) + '\0';
+            hash.addData(header);
+            if (!hash.addData(&file)) {
+                choice.note = QStringLiteral("cannot read extra QML ") + name + QStringLiteral("; Qt default kept");
+                return choice;
+            }
+            ++choice.files;
+            choice.bytes += file.size();
+        }
     }
     choice.digest = QString::fromLatin1(hash.result().toHex().left(16));
     choice.directory = QDir(cacheRoot).filePath(QStringLiteral("qmlcache-") + choice.digest);

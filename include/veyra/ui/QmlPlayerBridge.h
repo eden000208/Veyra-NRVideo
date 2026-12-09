@@ -42,6 +42,7 @@ namespace veyra::ui {
 class MoonlightModel;
 class XboxModel;
 class LiveTranslation;
+class GameSubController;
 
 class QmlPlayerBridge : public QObject {
     Q_OBJECT
@@ -200,6 +201,24 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString subtitleText READ subtitleText NOTIFY subtitleTextChanged)
     // Extra space the shell keeps free at the bottom (fullscreen controls).
     Q_PROPERTY(int subtitleBottomInset READ subtitleBottomInset WRITE setSubtitleBottomInset NOTIFY subtitlesChanged)
+
+    // GameSub: the 2.2.5 radio/podcast/NPC/lyrics/police recognition backend.
+    // The controller owns one worker that publishes all channels; these
+    // properties are the QML-facing snapshot. Display on 2.2.0 is the
+    // GameSubOverlayHost layered child (offscreen Hud.qml -> QImage); no D3D12
+    // overlay stack is involved.
+    Q_PROPERTY(QObject* gameSubUpdates READ gameSubUpdates CONSTANT)
+    Q_PROPERTY(bool gameSubEnabled READ gameSubEnabled WRITE setGameSubEnabled NOTIFY gameSubChanged)
+    Q_PROPERTY(QString gameSubStatus READ gameSubStatus NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubCaption READ gameSubCaption NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubMusic READ gameSubMusic NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubPolice READ gameSubPolice NOTIFY gameSubChanged)
+    Q_PROPERTY(QUrl gameSubHudSource READ gameSubHudSource NOTIFY gameSubChanged)
+    Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
+    Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
+    Q_PROPERTY(int gameSubNpcMode READ gameSubNpcMode WRITE setGameSubNpcMode NOTIFY preferencesChanged)
+    Q_PROPERTY(QString gameSubDatabaseName READ gameSubDatabaseName NOTIFY gameSubChanged)
+    Q_PROPERTY(QString gameSubDirectory READ gameSubDirectory NOTIFY gameSubChanged)
 
     // --- ps5 dialog --------------------------------------------------------
     Q_PROPERTY(QString remotePlayHost READ remotePlayHost WRITE setRemotePlayHost NOTIFY settingsChanged)
@@ -840,6 +859,28 @@ public:
     Q_INVOKABLE void cycleSubtitle(bool secondary);
     Q_INVOKABLE void toggleSubtitles();
     Q_INVOKABLE void autoAlignSubtitle();
+
+    QObject* gameSubUpdates() const { return gameSubUpdates_; }
+    bool gameSubEnabled() const;
+    void setGameSubEnabled(bool enabled);
+    QString gameSubStatus() const;
+    QVariantMap gameSubCaption() const;
+    QVariantMap gameSubMusic() const;
+    QVariantMap gameSubPolice() const;
+    QUrl gameSubHudSource() const;
+    QString gameSubDatabaseName() const;
+    QString gameSubDirectory() const;
+    Q_INVOKABLE bool openGameSubDirectory() const;
+    int gameSubOffsetMs() const;
+    void setGameSubOffsetMs(int offsetMs);
+    int gameSubDisplayMode() const;
+    void setGameSubDisplayMode(int mode);
+    int gameSubNpcMode() const;
+    void setGameSubNpcMode(int mode);
+    // Logical-pixel picture/caption geometry for an optional QML HUD.
+    Q_INVOKABLE QVariantMap videoOverlayLayout(double width,double height,double pixelRatio) const;
+    // Stop matching and clear the on-screen caption after pause/stop/seek/source change.
+    void suspendGameSub();
 
     QVariantMap ps5() const;
     QVariantList ps5Profiles() const;
@@ -1531,6 +1572,7 @@ signals:
     void audioDevicesChanged();
     void subtitlesChanged();
     void subtitleTextChanged();
+    void gameSubChanged();
     void preferencesChanged();
     void recordingChanged();
     void virtualCameraChanged();
@@ -1635,6 +1677,15 @@ private:
     void rememberPosition(bool flush);
     void refreshSubtitles(const std::wstring& media);
     void tickSubtitles();
+    // Draws the GameSub QML HUD (radio/podcast/NPC/lyrics/police) through the
+    // offscreen host. Falls back to the GDI caption layer only when Hud.qml
+    // cannot be loaded.
+    void drawGameSubOverlay();
+    // GDI caption fallback (the original 2.2.0 layered path), used only after a
+    // HUD load failure so a broken Hud.qml never hides recognition output.
+    void drawGameSubCaptionFallback();
+    bool ensureGameSubHud();
+    QVariantMap gameSubHudState(bool active) const;
     void tickImageBatch();
     void tickCapture();
     void tickPs5();
@@ -1661,6 +1712,8 @@ private:
     QObject* nvidiaVrrProfile_ = nullptr;
     LiveTranslation* liveTranslation_ = nullptr;
     QObject* updates_ = nullptr;
+    GameSubController* gameSub_ = nullptr;
+    QObject* gameSubUpdates_ = nullptr;
 };
 
 } // namespace veyra::ui
