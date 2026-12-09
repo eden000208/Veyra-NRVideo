@@ -347,15 +347,15 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         // The worker follows only the master switch, trim, NPC policy and the
         // caption appearance. Other GameSub keys are display choices read by
         // the HUD/settings page and need no controller action.
-        if (!impl_->gameSub_) return;
+        if (!gameSub_) return;
         if (key == QLatin1String("gameSubEnabled"))
-            impl_->gameSub_->setEnabled(impl_->prefBool("gameSubEnabled", false));
+            gameSub_->setEnabled(impl_->prefBool("gameSubEnabled", false));
         else if (key == QLatin1String("gameSubOffsetMs"))
-            impl_->gameSub_->setOffsetMs(gameSubOffsetMs());
+            gameSub_->setOffsetMs(gameSubOffsetMs());
         else if (key == QLatin1String("gameSubNpcMode"))
-            impl_->gameSub_->setNpcMode(gameSubNpcMode());
+            gameSub_->setNpcMode(gameSubNpcMode());
         else if (key == QLatin1String("gameSubSize") || key == QLatin1String("gameSubPosition"))
-            impl_->gameSub_->setAppearance(impl_->gameSubAppearance());
+            gameSub_->setAppearance(impl_->gameSubAppearance());
         emit gameSubChanged();
         return;
     }
@@ -391,8 +391,8 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         const QString code = i18n::resolve(impl_->prefString("language"));
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
         // The GameSub database follows the interface script (CHS/CHT).
-        if (impl_->gameSub_)
-            impl_->gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
+        if (gameSub_)
+            gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();
