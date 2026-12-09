@@ -189,9 +189,13 @@ jobs:
           $cryptoMatch = Select-String -Path C:\b\CMakeCache.txt -Pattern '^OPENSSL_CRYPTO_LIBRARY:[^=]*=(.*)$' | Select-Object -First 1
           $cryptoLib = if ($cryptoMatch) { $cryptoMatch.Matches.Groups[1].Value.Trim() } else { '' }
           $dirs = [System.Collections.Generic.List[string]]::new()
-          $d = Split-Path $cryptoLib -Parent
-          for ($i = 0; $i -lt 5 -and $d; $i++) { $dirs.Add($d); $dirs.Add((Join-Path $d 'bin')); $d = Split-Path $d -Parent }
-          $dirs.Add('C:\Program Files\OpenSSL-Win64\bin'); $dirs.Add('C:\Program Files\OpenSSL-Win64'); $dirs.Add('C:\v\installed\x64-windows\bin')
+          Write-Host "OPENSSL_CRYPTO_LIBRARY from CMakeCache: '$cryptoLib'"
+          if ($cryptoLib) {
+            $d = Split-Path $cryptoLib -Parent
+            for ($i = 0; $i -lt 5 -and $d; $i++) { $dirs.Add($d); $dirs.Add((Join-Path $d 'bin')); $d = Split-Path $d -Parent }
+          }
+          $dirs.Add('C:\Program Files\OpenSSL-Win64\bin'); $dirs.Add('C:\Program Files\OpenSSL-Win64'); $dirs.Add('C:\Program Files\OpenSSL\bin'); $dirs.Add('C:\Program Files\OpenSSL'); $dirs.Add('C:\Strawberry\c\bin'); $dirs.Add('C:\v\installed\x64-windows\bin')
+          Write-Host "Searching OpenSSL DLLs in: $($dirs -join '; ')"
           foreach ($dll in 'libcrypto-3-x64.dll', 'libssl-3-x64.dll') {
             $src = $dirs | ForEach-Object { Join-Path $_ $dll } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
             if ($src) { Copy-Item $src $stage } elseif ($dll -eq 'libcrypto-3-x64.dll') { throw "OpenSSL DLL not found: $dll" }
