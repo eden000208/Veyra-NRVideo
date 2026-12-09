@@ -18,6 +18,9 @@
 #include <QElapsedTimer>
 #include <QScopedValueRollback>
 #include "veyra/ui/EffectAvailability.h"
+#include "veyra/ui/GameSubLayout.h"
+#include "veyra/ui/VideoOverlayLayout.h"
+#include "GameSubOverlayHost.h"
 #include "veyra/engine/FrameGenerationSelection.h"
 #include "veyra/ui/QmlExportQueueModel.h"
 #include "veyra/ui/PlaylistModel.h"
@@ -363,6 +366,20 @@ struct QmlPlayerBridge::Impl {
     int subBottomInset = 0;
     HWND subOverlay = nullptr;
     bool subOverlayFailed = false;
+    // GameSub text fallback: a second layered child of the video window, so the
+    // radio caption and the classic subtitle never overwrite each other.
+    HWND gameSubOverlay = nullptr;
+    bool gameSubOverlayFailed = false;
+    // The shared SubtitleOverlay renderer caches one window's signature at a
+    // time, so only call it when the GameSub caption actually changed.
+    QString gameSubOverlaySignature;
+    // QML HUD host: offscreen Hud.qml -> QImage -> the second layered child.
+    // Kept separate from the GDI caption fallback so a broken HUD can never
+    // black out the radio captions.
+    std::unique_ptr<GameSubOverlayHost> gameSubHud;
+    bool gameSubHudFailed = false;
+    QUrl cachedGameSubHudSource;
+    bool gameSubHudSourceChecked = false;
     std::wstring subMedia;
     std::atomic<bool> subAligning{false}, subAlignReady{false};
     std::atomic<int> subAlignOffset{0};
@@ -676,6 +693,10 @@ struct QmlPlayerBridge::Impl {
     int prefInt(const char* key, int fallback) const { return prefs.contains(key) ? prefs.value(key).toInt() : fallback; }
     bool prefBool(const char* key, bool fallback) const { return prefs.contains(key) ? prefs.value(key).toBool() : fallback; }
     QString prefString(const char* key) const { return prefs.value(key).toString(); }
+    GameSubAppearance gameSubAppearance() const {
+        return {std::clamp(prefInt("gameSubSize", 1), 0, 2),
+                static_cast<GameSubPosition>(std::clamp(prefInt("gameSubPosition", 0), 0, 2))};
+    }
     void restoreCaptureForm() {
         captureFps=capturePrefs.requestedFps;
         captureColor=capturePrefs.colorForDevice(captureDevice);

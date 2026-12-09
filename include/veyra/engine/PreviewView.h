@@ -49,6 +49,12 @@ struct PreviewView {
         const auto [rw,rh]=renderedSize(cw,ch,iw,ih);
         return sourceUv(centerX+(x-cw*.5f)/rw,centerY+(y-ch*.5f)/rh);
     }
+    std::pair<float,float> displayPoint(float u,float v,float cw,float ch,float iw,float ih)const{
+        if(cw<=0||ch<=0||iw<=0||ih<=0)return {0,0};
+        const auto [rw,rh]=renderedSize(cw,ch,iw,ih);
+        const auto uv=displayUv(u,v);
+        return {cw*.5f+(uv.first-centerX)*rw,ch*.5f+(uv.second-centerY)*rh};
+    }
     void wheel(float steps,float x,float y,float clientW,float clientH,float imageW,float imageH){
         if(clientW<=0||clientH<=0||imageW<=0||imageH<=0||!std::isfinite(steps))return;
         const auto [rw,rh]=renderedSize(clientW,clientH,imageW,imageH);

@@ -48,11 +48,13 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <memory>
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
+#include "GameSubSelfTest.h"
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/ExportJobManager.h"
 #include "veyra/engine/PresentationGeometry.h"
@@ -63,6 +65,8 @@
 #include "veyra/ui/QmlDiskCache.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
+#include "../../src/ui/GameSubPaths.h"
+#include "../../src/ui/GameSubUpdates.h"
 #include "../../src/ui/WinCaptionReader.h"
 #include "veyra/ui/StartupMusic.h"
 #include "veyra/ui/ThumbnailProvider.h"
@@ -690,6 +694,16 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     app.installNativeEventFilter(&noKeyMenu);
     app.setApplicationName(QStringLiteral("Veyra"));
     app.setOrganizationName(QStringLiteral("Veyra"));
+    // Apply a staged GameSub update before any GameSub/QML code loads. The
+    // helper is a no-op unless GameSub/.updates has a pending/transaction file;
+    // skip the portable update probe so it never mutates the tested install.
+    if (!updateProbe) {
+        const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
+        const auto gameSub = ui::gameSubRoot(player);
+        std::error_code error;
+        if (std::filesystem::is_directory(gameSub, error))
+            ui::GameSubUpdates::applyAtStartup(gameSub);
+    }
     veyra::log::info("app", "Veyra QML session started");
 
     engine::EngineController controller;
@@ -775,10 +789,22 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     {
         const auto started = std::chrono::steady_clock::now();
         const QString testRoot = qEnvironmentVariable("VEYRA_TEST_QML_CACHE_ROOT");
+        // The external HUD package can be updated independently of the exe, so
+        // its files must contribute to the cache digest or QML keeps running
+        // the compiled copy of the previous Hud.qml.
+        QStringList extraQmlDirs;
+        const auto playerFs = QCoreApplication::applicationDirPath().toStdWString();
+        for (const auto& root : {ui::gameSubRoot(playerFs), std::filesystem::path(playerFs) / L"GameSub"}) {
+            std::error_code error;
+            const auto overlayDir = root / L"ui";
+            if (!std::filesystem::is_directory(overlayDir, error)) continue;
+            const QString path = QDir::toNativeSeparators(QString::fromStdWString(overlayDir.wstring()));
+            if (!extraQmlDirs.contains(path)) extraQmlDirs << path;
+        }
         const auto cache = ui::chooseQmlDiskCache(
             QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Veyra"),
             testRoot.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : testRoot,
-            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"));
+            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"), extraQmlDirs);
         QString outcome = cache.note;
         if (!cache.directory.isEmpty()) {
             const QString folder = QDir::toNativeSeparators(cache.directory);
@@ -1272,6 +1298,9 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 }
 
 int main(int argc, char** argv) {
+    // GameSub backend self-test: no QApplication, no profile, no graphics device.
+    if (argc >= 2 && std::strcmp(argv[1], "--gamesub-self-test") == 0)
+        return veyra::ui::runGameSubSelfTest(argc, argv);
     if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)
         return veyra::ui::runLiveCaptionReader();
     // A child for the AMD HIP self-test (AmdHipPreflight.h): no Qt, no window and
