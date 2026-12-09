@@ -186,7 +186,8 @@ jobs:
           # vcpkg.json has no openssl dependency, so CMake finds the
           # runner's own OpenSSL. Deploy it explicitly from the location
           # CMake recorded in the build cache.
-          $cryptoLib = ((Get-Content C:\b\CMakeCache.txt | Where-Object { $_ -match '^OPENSSL_CRYPTO_LIBRARY:' } | Select-Object -First 1) -replace '^OPENSSL_CRYPTO_LIBRARY:[^=]*=', '').Trim()
+          $cryptoMatch = Select-String -Path C:\b\CMakeCache.txt -Pattern '^OPENSSL_CRYPTO_LIBRARY:[^=]*=(.*)$' | Select-Object -First 1
+          $cryptoLib = if ($cryptoMatch) { $cryptoMatch.Matches.Groups[1].Value.Trim() } else { '' }
           $dirs = [System.Collections.Generic.List[string]]::new()
           $d = Split-Path $cryptoLib -Parent
           for ($i = 0; $i -lt 5 -and $d; $i++) { $dirs.Add($d); $dirs.Add((Join-Path $d 'bin')); $d = Split-Path $d -Parent }
