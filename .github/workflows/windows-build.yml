@@ -194,7 +194,7 @@ jobs:
           foreach ($dll in 'libcrypto-3-x64.dll', 'libssl-3-x64.dll') {
             $src = $dirs | ForEach-Object { Join-Path $_ $dll } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
             if ($src) { Copy-Item $src $stage } elseif ($dll -eq 'libcrypto-3-x64.dll') { throw "OpenSSL DLL not found: $dll" }
-        }
+          }
           $savedPath = $env:PATH
           try {
             $env:PATH = "$env:QT_ROOT_DIR\bin;$env:SystemRoot\System32;$env:SystemRoot"
