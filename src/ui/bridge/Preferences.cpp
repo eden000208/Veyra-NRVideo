@@ -1,5 +1,6 @@
 // QML bridge: Preferences responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "../GameSubController.h"
 #include "veyra/ngx/AnrProvider.h"
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/ui/UpdateChecker.h"
@@ -192,6 +193,14 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     static const QHash<QString, std::pair<int, int>> ranges{
         {"subtitleSize", {16, 56}}, {"subtitleFont", {0, 5}}, {"subtitleOutline", {0, 3}},
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
+        // GameSub radio/podcast: offset, caption mode, size/position and the
+        // per-channel display preferences used by the HUD/settings page.
+        {"gameSubOffsetMs", {-5000, 5000}}, {"gameSubDisplayMode", {0, 2}},
+        {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}}, {"gameSubNpcMode", {0, 1}},
+        {"gameSubRadioEnabled", {0, 1}}, {"gameSubNpcEnabled", {0, 1}},
+        {"gameSubPoliceEnabled", {0, 1}}, {"gameSubPoliceDisplayMode", {0, 1}},
+        {"gameSubPolicePosition", {0, 1}}, {"gameSubLyricsSize", {0, 2}},
+        {"gameSubLyricsEnabled", {0, 1}}, {"gameSubLyricsPosition", {0, 3}},
         // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
         {"listInspectorWidth", {376, 4000}},
         // Network sources (#48): seconds to collect before the first picture; -1 follows the buffer level.
@@ -208,6 +217,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"replaySeconds", {15, 600}}};
     static const QStringList flags{"recordHevc", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "holdCompare",
+                                   // GameSub master switch (channel switches are bounded ints).
+                                   "gameSubEnabled",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "fullscreenMemoryProtection", "prewarmEnhancement", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
                                    "introAnimation", "introMusic", "exclusionOverlay"};
@@ -332,6 +343,22 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         return;
     }
     if(key==QLatin1String("virtualCameraFps")&&virtualCameraEnabled())setVirtualCameraEnabled(true);
+    if (key.startsWith(QLatin1String("gameSub"))) {
+        // The worker follows only the master switch, trim, NPC policy and the
+        // caption appearance. Other GameSub keys are display choices read by
+        // the HUD/settings page and need no controller action.
+        if (!impl_->gameSub_) return;
+        if (key == QLatin1String("gameSubEnabled"))
+            impl_->gameSub_->setEnabled(impl_->prefBool("gameSubEnabled", false));
+        else if (key == QLatin1String("gameSubOffsetMs"))
+            impl_->gameSub_->setOffsetMs(gameSubOffsetMs());
+        else if (key == QLatin1String("gameSubNpcMode"))
+            impl_->gameSub_->setNpcMode(gameSubNpcMode());
+        else if (key == QLatin1String("gameSubSize") || key == QLatin1String("gameSubPosition"))
+            impl_->gameSub_->setAppearance(impl_->gameSubAppearance());
+        emit gameSubChanged();
+        return;
+    }
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
@@ -363,6 +390,9 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     else if (key == QLatin1String("language")) {
         const QString code = i18n::resolve(impl_->prefString("language"));
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
+        // The GameSub database follows the interface script (CHS/CHT).
+        if (impl_->gameSub_)
+            impl_->gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();
@@ -504,6 +534,8 @@ const QVariantMap& shortcutDefaults() {
     // Screenshot was Ctrl+S before 2026-10-27; saved custom keys are kept.
     static const QVariantMap d{{"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
                                {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"}, {"toggleMode", "Tab"},
+                               // GameSub radio master switch and NPC precision mode (2.2.5 defaults).
+                               {"toggleGameSub", "Shift+F7"}, {"toggleNpcMode", "Shift+F8"},
                                {"gamePanel", "Home"}, {"gameExit", "Ctrl+Alt+Home"}};
     return d;
 }

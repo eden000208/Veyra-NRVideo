@@ -1,6 +1,8 @@
 // QML bridge: Subtitles responsibilities.
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
+#include "../GameSubController.h"
+#include "../GameSubSubtitlePolicy.h"
 
 namespace veyra::ui {
 // --- subtitles (P4-c) --------------------------------------------------------
@@ -126,7 +128,12 @@ void QmlPlayerBridge::tickSubtitles() {
     if (changed) emit subtitlesChanged();
 
     const auto& s = i.snapshot;
-    liveTranslation_->setPlayback(s.sessionId, s.running && !s.image &&
+    // GameSub shares the same playback gate as the classic subtitle overlay.
+    // It is paused/cleared by the same transport transitions; see Playback.cpp.
+    const bool gameSubOn = gameSubEnabled();
+    gameSub_->setPlaybackActive(gameSubOn && gameSubPlaybackAllowed(s.running, s.image, s.failed,
+        i.openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+    liveTranslation_->setPlayback(s.sessionId, !gameSubOn && s.running && !s.image &&
         s.transport == engine::TransportState::Playing, false);
     // Draw. The overlay is a layered child of the video window: it moves with the
     // picture and is clipped by the same window region as the video itself.
@@ -218,6 +225,10 @@ void QmlPlayerBridge::tickSubtitles() {
         draw.push_back(std::move(line));
     }
     updateSubtitleOverlay(i.subOverlay, draw, view);
+    // GameSub draws its own QML HUD in a separate layered child (with the GDI
+    // caption layer as a load-failure fallback), so the two channels cannot
+    // overwrite each other. No D3D12 overlay is involved.
+    drawGameSubOverlay();
 }
 QVariantList QmlPlayerBridge::subtitleTracks() const {
     QVariantList out;

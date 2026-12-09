@@ -369,6 +369,7 @@ void QmlPlayerBridge::togglePlayPause() {
     // play resumes with the newest frame rather than a backlog. The connection stays up.
     if (s.capture && s.running) {
         const bool pause = s.transport == T::Playing;
+        if (pause) suspendGameSub();
         impl_->engine.pause(pause);
         veyra::log::info("ui-transport", pause ? "live pause" : "live resume");
         emit notice(pause ? tr("已暂停：画面停在当前帧，不再处理新画面；点播放继续") : tr("已继续"), false);
@@ -381,10 +382,12 @@ void QmlPlayerBridge::togglePlayPause() {
         return;
     }
     const bool pause = s.transport == T::Playing;
+    if (pause) suspendGameSub();
     impl_->engine.pause(pause);
     veyra::log::info("ui-transport", pause ? "pause" : "resume");
 }
 void QmlPlayerBridge::stopPlayback() {
+    suspendGameSub();
     impl_->screenCropPreview = false;
     flushHdrMemory();
     impl_->playlistSession = 0;
@@ -398,6 +401,7 @@ void QmlPlayerBridge::stopPlayback() {
 }
 void QmlPlayerBridge::seekTo(double seconds) {
     if(!timelineSeekable())return;
+    suspendGameSub();
     liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
     impl_->engine.seek(seconds);
 }

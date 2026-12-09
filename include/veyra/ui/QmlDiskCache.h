@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 namespace veyra::ui {
 
@@ -29,8 +30,12 @@ struct QmlDiskCacheChoice {
 // need no digest: a Qt upgrade changes the Qt version and compile hash that Qt
 // already checks. cacheRoot: the user's cache folder. explicitPath and
 // disableCache: the current QML_DISK_CACHE_PATH and QML_DISABLE_DISK_CACHE,
-// which are respected.
+// which are respected. extraDirs: independently updated QML packages outside
+// the module (the external GameSub/ui HUD), hashed too so an updated Hud.qml
+// cannot keep running from the previous compiled cache. Missing extra dirs are
+// skipped.
 QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& cacheRoot,
-                                      const QByteArray& explicitPath, const QByteArray& disableCache);
+                                      const QByteArray& explicitPath, const QByteArray& disableCache,
+                                      const QStringList& extraDirs = {});
 
 } // namespace veyra::ui
