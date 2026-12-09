@@ -181,10 +181,25 @@ jobs:
           }
           Copy-Item C:\v\installed\x64-windows\bin\*.dll $stage
           Copy-Item C:\dovi\bin\*.dll $stage
+          # veyra_qml_ui.exe links OpenSSL::Crypto (Chiaki remote play),
+          # but neither windeployqt nor the vcpkg copy deploys its DLLs:
+          # vcpkg.json has no openssl dependency, so CMake finds the
+          # runner's own OpenSSL. Deploy it explicitly from the location
+          # CMake recorded in the build cache.
+          $cryptoLib = ((Get-Content C:\b\CMakeCache.txt | Where-Object { $_ -match '^OPENSSL_CRYPTO_LIBRARY:' } | Select-Object -First 1) -replace '^OPENSSL_CRYPTO_LIBRARY:[^=]*=', '').Trim()
+          $dirs = [System.Collections.Generic.List[string]]::new()
+          $d = Split-Path $cryptoLib -Parent
+          for ($i = 0; $i -lt 5 -and $d; $i++) { $dirs.Add($d); $dirs.Add((Join-Path $d 'bin')); $d = Split-Path $d -Parent }
+          $dirs.Add('C:\Program Files\OpenSSL-Win64\bin'); $dirs.Add('C:\Program Files\OpenSSL-Win64'); $dirs.Add('C:\v\installed\x64-windows\bin')
+          foreach ($dll in 'libcrypto-3-x64.dll', 'libssl-3-x64.dll') {
+            $src = $dirs | ForEach-Object { Join-Path $_ $dll } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+            if ($src) { Copy-Item $src $stage } elseif ($dll -eq 'libcrypto-3-x64.dll') { throw "OpenSSL DLL not found: $dll" }
+        }
           $savedPath = $env:PATH
           try {
             $env:PATH = "$env:QT_ROOT_DIR\bin;$env:SystemRoot\System32;$env:SystemRoot"
             # Leave d3dcompiler_47 and DXC to System32: Qt's d3dcompiler_47 is 6.3.9600, without cs_5_1 (#436).
+            # veyra_qml_ui.exe links OpenSSL::Crypto (Chiaki remote play),
             & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --qmldir qml --no-translations `
               --no-system-d3d-compiler --no-system-dxc-compiler `
               --skip-plugin-types qmltooling,generic "$stage\veyra_qml_ui.exe"
