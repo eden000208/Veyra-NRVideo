@@ -203,9 +203,12 @@ struct GameSubOverlayHost::Impl {
     }
 
     bool resizeCanvas() {
-        if (!hwnd || !IsWindow(hwnd) || !item || !window) return false;
+        if (!hwnd || !IsWindow(hwnd) || !parent || !IsWindow(parent) || !item || !window) return false;
+        // Size the overlay from the parent video window, not from this child
+        // window itself: the child is created 1x1 and its own client rect
+        // would pin the canvas at 1x1 forever.
         RECT client{};
-        GetClientRect(hwnd, &client);
+        GetClientRect(parent, &client);
         const int width = std::max(1L, client.right);
         const int height = std::max(1L, client.bottom);
         const double dpi = double(GetDpiForWindow(hwnd));
@@ -344,7 +347,10 @@ struct GameSubOverlayHost::Impl {
             if (!initScene()) return;
             needsReinit = false;
         }
-        if (!targetReady && !resizeCanvas()) {
+        // Re-check the canvas size on every render: resizeCanvas() is a
+        // no-op when the size is unchanged, and this follows video-window
+        // resizes (e.g. fullscreen) that a one-time sizing would miss.
+        if (!resizeCanvas()) {
             hideWindow();
             return;
         }
