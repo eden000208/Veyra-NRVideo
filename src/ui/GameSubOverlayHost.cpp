@@ -371,7 +371,9 @@ struct GameSubOverlayHost::Impl {
             reportFailure(QStringLiteral("Qt Quick render device lost"));
             return;
         }
-        if (!control->beginFrame()) return;
+        // QQuickRenderControl::beginFrame() returns void in Qt 6; there is
+        // no success value to test. A lost device is caught above/below.
+        control->beginFrame();
         if (!rhi->isRecordingFrame() || !control->commandBuffer()) return;
         control->sync();
         control->render();
