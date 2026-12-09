@@ -197,8 +197,11 @@ jobs:
               throw "Forbidden third-party/compiler DLL deployed into CI stage: $forbidden"
             }
           }
-          $qmlModules = 'qml/QtCore/qmldir', 'qml/QtCore/qtqmlcoreplugin.dll',
-                        'qml/QtQuick/Dialogs/qmldir', 'qml/QtQuick/Dialogs/qtquickdialogsplugin.dll'
+          # 2.2.0 base: no QML file imports QtCore or QtQuick.Dialogs
+          # (those imports come from 2.2.5's FullscreenBackground.qml,
+          # which is not part of this port), so windeployqt legitimately
+          # does not deploy them. Check modules the app actually uses.
+          $qmlModules = 'qml/QtQuick/qmldir', 'qml/QtQml/qmldir'
           foreach ($file in $qmlModules) {
             if (!(Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) {
               throw "QML deployment is missing $file"
